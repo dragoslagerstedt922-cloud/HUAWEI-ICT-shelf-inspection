@@ -1,0 +1,12 @@
+{
+  "unconfirmed": 400,
+  "no_key": 401,
+  "missing": 422,
+  "negative": 422,
+  "decimal": 422,
+  "bad_bool": 422,
+  "first": 201,
+  "retry": 200,
+  "quantity": 2,
+  "original_json_compatible": true
+}

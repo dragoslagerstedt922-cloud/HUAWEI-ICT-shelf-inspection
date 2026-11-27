@@ -1,0 +1,4 @@
+# Install into an isolated venv inheriting the verified yolo environment.
+fastapi==0.162.2
+uvicorn==0.54.0
+python-multipart==0.0.32

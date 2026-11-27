@@ -1,0 +1,515 @@
+{
+  "filename": "sample.jpg",
+  "width": 1920,
+  "height": 1080,
+  "format": "JPEG",
+  "yolo_connected": true,
+  "model_id": "drinks-yolo11n-baseline20",
+  "weights_sha256": "c50f80eb3e4aa6465610bc8e8de334292f54cfa0d69e5b981d1f4e4488cc7d63",
+  "device": "cuda:0",
+  "confidence_threshold": 0.25,
+  "nms_iou": 0.7,
+  "max_detections": 300,
+  "counts": {
+    "coca-cola": 0,
+    "fanta": 41,
+    "sprite": 0
+  },
+  "total_visible": 41,
+  "detections": [
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.83117,
+      "bbox_xyxy": [
+        727.374,
+        424.613,
+        961.651,
+        651.178
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.82372,
+      "bbox_xyxy": [
+        817.217,
+        717.893,
+        1040.268,
+        962.709
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.798305,
+      "bbox_xyxy": [
+        1058.8,
+        742.81,
+        1284.935,
+        991.893
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.796152,
+      "bbox_xyxy": [
+        956.295,
+        520.222,
+        1185.538,
+        752.663
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.784679,
+      "bbox_xyxy": [
+        579.025,
+        739.804,
+        813.969,
+        975.464
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.772058,
+      "bbox_xyxy": [
+        1298.027,
+        876.225,
+        1528.284,
+        1078.444
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.766397,
+      "bbox_xyxy": [
+        566.502,
+        49.568,
+        768.183,
+        273.912
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.762859,
+      "bbox_xyxy": [
+        1288.55,
+        166.35,
+        1510.615,
+        391.77
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.762287,
+      "bbox_xyxy": [
+        1512.322,
+        800.234,
+        1712.969,
+        997.26
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.761704,
+      "bbox_xyxy": [
+        969.81,
+        120.654,
+        1185.475,
+        408.964
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.760314,
+      "bbox_xyxy": [
+        786.891,
+        0.0,
+        995.282,
+        197.608
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.757138,
+      "bbox_xyxy": [
+        738.761,
+        183.135,
+        968.131,
+        426.796
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.749193,
+      "bbox_xyxy": [
+        313.953,
+        877.403,
+        484.949,
+        1055.449
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.748522,
+      "bbox_xyxy": [
+        1104.033,
+        329.695,
+        1336.055,
+        549.927
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.741276,
+      "bbox_xyxy": [
+        498.421,
+        281.224,
+        747.103,
+        496.626
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.736408,
+      "bbox_xyxy": [
+        1266.184,
+        659.456,
+        1520.983,
+        882.077
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.732852,
+      "bbox_xyxy": [
+        1281.387,
+        0.269,
+        1496.729,
+        180.455
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.701642,
+      "bbox_xyxy": [
+        753.127,
+        949.442,
+        964.349,
+        1079.272
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.693509,
+      "bbox_xyxy": [
+        500.328,
+        527.238,
+        751.35,
+        734.852
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.677866,
+      "bbox_xyxy": [
+        1309.163,
+        439.871,
+        1563.49,
+        650.107
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.66692,
+      "bbox_xyxy": [
+        981.784,
+        933.623,
+        1184.202,
+        1079.014
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.655881,
+      "bbox_xyxy": [
+        389.719,
+        698.198,
+        608.359,
+        862.656
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.647658,
+      "bbox_xyxy": [
+        259.14,
+        693.791,
+        395.989,
+        864.427
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.647338,
+      "bbox_xyxy": [
+        347.596,
+        422.783,
+        575.672,
+        593.031
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.643947,
+      "bbox_xyxy": [
+        1488.327,
+        600.546,
+        1690.616,
+        775.521
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.638165,
+      "bbox_xyxy": [
+        1073.809,
+        2.078,
+        1278.988,
+        164.774
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.62374,
+      "bbox_xyxy": [
+        415.28,
+        2.66,
+        578.524,
+        196.251
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.593681,
+      "bbox_xyxy": [
+        1496.86,
+        115.988,
+        1659.914,
+        320.047
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.560463,
+      "bbox_xyxy": [
+        1470.347,
+        333.21,
+        1699.064,
+        501.043
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.559521,
+      "bbox_xyxy": [
+        1609.373,
+        454.46,
+        1823.743,
+        620.382
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.547442,
+      "bbox_xyxy": [
+        1678.715,
+        638.122,
+        1814.759,
+        802.926
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.485481,
+      "bbox_xyxy": [
+        238.604,
+        297.777,
+        442.356,
+        455.777
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.463156,
+      "bbox_xyxy": [
+        370.08,
+        205.387,
+        567.839,
+        378.153
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.440576,
+      "bbox_xyxy": [
+        1617.716,
+        234.001,
+        1801.329,
+        377.208
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.427927,
+      "bbox_xyxy": [
+        468.477,
+        897.988,
+        654.58,
+        1080.0
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.398345,
+      "bbox_xyxy": [
+        273.182,
+        122.8,
+        454.446,
+        263.974
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.386548,
+      "bbox_xyxy": [
+        227.96,
+        516.398,
+        452.021,
+        683.77
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.316358,
+      "bbox_xyxy": [
+        1613.491,
+        624.765,
+        1817.702,
+        810.35
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.308089,
+      "bbox_xyxy": [
+        1643.906,
+        62.355,
+        1740.413,
+        219.367
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.29417,
+      "bbox_xyxy": [
+        227.432,
+        511.111,
+        390.867,
+        681.61
+      ]
+    },
+    {
+      "class_id": 1,
+      "class_name": "fanta",
+      "display_name": "芬达",
+      "confidence": 0.283151,
+      "bbox_xyxy": [
+        1608.553,
+        58.715,
+        1740.255,
+        227.637
+      ]
+    }
+  ],
+  "count_meaning": "图片中被模型检出的可见商品数量，不代表正面排面数或库存。",
+  "requires_review": true
+}

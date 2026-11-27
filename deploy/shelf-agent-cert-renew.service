@@ -1,0 +1,9 @@
+[Unit]
+Description=Renew the shelf API fixed-IP HTTPS certificate
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/shelf-agent/certbot-venv/bin/certbot renew --no-random-sleep-on-renew --config-dir /etc/shelf-agent-tls --work-dir /var/lib/shelf-agent-certbot --logs-dir /var/log/shelf-agent-certbot --quiet --deploy-hook /opt/shelf-agent/reload-nginx.sh
+TimeoutStartSec=600

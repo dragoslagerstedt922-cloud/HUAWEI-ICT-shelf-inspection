@@ -1,0 +1,10 @@
+{
+  "deployed_weights": "backend\\models\\drinks-yolo11n-baseline20.pt",
+  "sha256": "c50f80eb3e4aa6465610bc8e8de334292f54cfa0d69e5b981d1f4e4488cc7d63",
+  "source": "runs\\detect\\soda-yolo11n-baseline20\\weights\\best.pt",
+  "classes": {
+    "0": "coca-cola",
+    "1": "fanta",
+    "2": "sprite"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "checks": [
+    "Simulated OBS bytes pass through real image decoding and GPU detection; signed query unchanged",
+    "Opt-in annotated JPEG, unknown preview rejected, and chat image/link formatting",
+    "Reject HTTP, local addresses, unapproved hosts, credentials, alternate ports, fragments and invalid paths",
+    "Enforce byte limit with or without Content-Length",
+    "Reject redirects and report expired/unavailable sources without echoing signed URLs",
+    "Download success with invalid image bytes: 400",
+    "Real loopback HTTP JSON route: invalid host 400, missing field/confidence invalid 422"
+  ],
+  "sample_counts": {
+    "coca-cola": 0,
+    "fanta": 41,
+    "sprite": 0
+  },
+  "upstream_transport": "simulated OBS for tests; actual AgentArts OBS request remains to verify",
+  "local_model_inference": "actual",
+  "test_servers_stopped": true
+}

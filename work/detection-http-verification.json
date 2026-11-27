@@ -1,0 +1,29 @@
+{
+  "checks": [
+    "/health: 200",
+    "/shelves/1: 200",
+    "/shelves/99: 404",
+    "Real JPEG: nonempty detection response with consistent counts and valid pixel boxes",
+    "Repeated request: stable counts and model identity",
+    "Two concurrent uploads: serialized model access, stable results",
+    "Blank PNG: zero detections, zero counts",
+    "Phone EXIF rotation: returned dimensions follow corrected orientation",
+    "Over 16 million pixels: 413",
+    "invalid: 400",
+    "empty: 400",
+    "oversize: 413",
+    "unsupported GIF: 415",
+    "Out-of-range confidence: 422",
+    "Missing model: 503, no fabricated detection result"
+  ],
+  "sample_counts": {
+    "coca-cola": 0,
+    "fanta": 41,
+    "sprite": 0
+  },
+  "total_visible": 41,
+  "device": "cuda:0",
+  "cold_request_seconds": 3.91,
+  "warm_request_seconds": 0.072,
+  "temporary_test_servers_stopped": true
+}

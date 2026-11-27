@@ -1,0 +1,86 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "货架补货任务",
+    "version": "1.0.0",
+    "description": "店员人工核对货架与后仓数量并明确确认后，创建待执行的演示补货任务。"
+  },
+  "servers": [
+    {
+      "url": "https://example.com",
+      "description": "导入后替换为当前 Cloudflare 隧道的 HTTPS 域名"
+    }
+  ],
+  "paths": {
+    "/restock/tasks": {
+      "post": {
+        "operationId": "create_restock_task",
+        "summary": "创建已确认的演示补货任务",
+        "description": "仅在店员提供实际盘点与后仓可用数量并明确同意后调用。重试同一确认时复用原 request_id 和原参数。",
+        "security": [{"RestockKey": []}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["request_id", "shelf_id", "product", "counted_on_shelf", "available_in_backroom", "confirmed"],
+                "properties": {
+                  "request_id": {"type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[A-Za-z0-9_-]+$", "description": "本次人工确认的唯一提交编号，同一次提交重试时保持一致。"},
+                  "shelf_id": {"type": "integer", "minimum": 1, "description": "已核实的货架编号。"},
+                  "product": {"type": "string", "minLength": 1, "maxLength": 64, "description": "货架陈列配置中的商品类别，例如 coca-cola。"},
+                  "counted_on_shelf": {"type": "integer", "minimum": 0, "description": "店员实际盘点的货架数量。"},
+                  "available_in_backroom": {"type": "integer", "minimum": 0, "description": "店员核实的后仓可用数量。"},
+                  "confirmed": {"type": "boolean", "description": "店员明确确认提交后才传 true。"}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "任务已创建",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["task_id", "status", "restock_quantity"],
+                  "properties": {
+                    "task_id": {"type": "string", "description": "任务编号。"},
+                    "request_id": {"type": "string", "description": "提交编号。"},
+                    "status": {"type": "string", "description": "pending 表示待执行。"},
+                    "shelf_id": {"type": "integer", "description": "货架编号。"},
+                    "product": {"type": "string", "description": "商品类别。"},
+                    "restock_quantity": {"type": "integer", "description": "任务建议补货量。"},
+                    "created_at": {"type": "string", "format": "date-time", "description": "任务创建时间。"}
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "相同提交的重试，返回原任务。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/paths/~1restock~1tasks/post/responses/201/content/application~1json/schema"
+                }
+              }
+            }
+          },
+          "400": {"description": "店员尚未确认。"},
+          "401": {"description": "接口密钥无效。"},
+          "404": {"description": "货架没有该商品的陈列目标。"},
+          "409": {"description": "无需补货、无可用库存或提交编号冲突。"},
+          "422": {"description": "参数格式无效。"},
+          "503": {"description": "补货接口尚未配置密钥。"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "RestockKey": {"type": "apiKey", "in": "header", "name": "X-Restock-Key"}
+    }
+  }
+}

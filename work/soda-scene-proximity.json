@@ -1,0 +1,6 @@
+{
+  "method": "filename timestamp proximity only; not proof of duplicate pixels",
+  "validation_timestamp_images": 486,
+  "within_10_seconds_of_train": 4,
+  "within_60_seconds_of_train": 295
+}

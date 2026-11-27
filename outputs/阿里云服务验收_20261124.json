@@ -1,0 +1,26 @@
+{
+  "base": "http://127.0.0.1:18090",
+  "health": 200,
+  "docs_schema": 200,
+  "shelf": 200,
+  "missing_shelf": 404,
+  "unauthorized": 401,
+  "unconfirmed": 400,
+  "first_submit": 201,
+  "retry": 200,
+  "idempotent": true,
+  "persistent_after_restart": true,
+  "image_status": 200,
+  "image_seconds": 6.12,
+  "model_id": "drinks-yolo11n-baseline20",
+  "device": "cpu",
+  "counts": {
+    "coca-cola": 37,
+    "fanta": 0,
+    "sprite": 0
+  },
+  "total_visible": 37,
+  "model_sha256": "c50f80eb3e4aa6465610bc8e8de334292f54cfa0d69e5b981d1f4e4488cc7d63",
+  "annotation_rendered": true,
+  "annotation_bytes": 372117
+}

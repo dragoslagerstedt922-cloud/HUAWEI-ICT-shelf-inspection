@@ -1,0 +1,28 @@
+货架巡检域名接入排查记录（2026-11-24）
+
+候选免费解析域名：shelf.124-223-197-235.sslip.io
+公共 DNS A 记录：124.223.197.235，解析验证通过。
+服务器侧也解析到同一 IP。
+本机 Windows DNS 返回 198.18.0.11，疑似本机代理的虚拟地址，不能作为真实公网 DNS 结果。
+
+本次配置
+已准备独立 Nginx HTTP 验证与 HTTPS 配置，存放于项目 deploy 目录。
+本机回环请求指定 Host 的 HTTP 验证文件：200，内容正确。
+
+公网验证失败
+Certbot 申请域名证书时，证书机构返回 unauthorized：
+43.174.224.202: Invalid response from
+https://dnspod.qcloud.com/static/webblock.html?d=shelf.124-223-197-235.sslip.io : 566
+即公网访问遭遇腾讯云域名拦截页面，未取得域名证书。
+需在云控制台核查域名备案、接入或其他访问限制；不应只凭 DNS 成功就宣称域名接口可用。
+
+处理
+停用本次临时域名 Nginx 验证入口，配置保留于 /opt/shelf-agent/shelf-agent-domain-http.disabled。
+固定 IP HTTPS 入口 https://124.223.197.235:16666 继续保留。
+已确认 shelf-agent、nginx、shelf-agent-cert-renew.timer 均 active，IP 健康接口 200。
+AgentArts 插件仍未完成域名迁移，不能将候选免费域名填写成已交付入口。
+
+已有站点线索
+服务器存在 mjyblog.top / www.mjyblog.top 的有效证书（有效至 2027-01-16）。
+尚未确认这些域名的归属与本项目使用权限，未修改它们的站点配置。
+可请管理员确认是否允许在已可用域名下增加 /shelf-api/ 路径，再验证域名公网访问、代理路径与 AgentArts 兼容性。

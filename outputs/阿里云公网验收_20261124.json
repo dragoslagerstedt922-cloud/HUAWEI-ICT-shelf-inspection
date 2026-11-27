@@ -1,0 +1,18 @@
+{
+  "base": "https://123.57.65.127",
+  "/health": 200,
+  "/docs": 200,
+  "/openapi.json": 200,
+  "/shelves/1": 200,
+  "restock_without_key": 401,
+  "image_status": 200,
+  "device": "cpu",
+  "counts": {
+    "coca-cola": 37,
+    "fanta": 0,
+    "sprite": 0
+  },
+  "total_visible": 37,
+  "image_seconds": 3.5,
+  "http_redirects_https": true
+}

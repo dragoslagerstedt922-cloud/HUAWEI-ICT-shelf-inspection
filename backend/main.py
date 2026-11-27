@@ -1,0 +1,256 @@
+#用于返回明确的HTTP错误
+import logging
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from secrets import compare_digest
+from typing import Literal
+from fastapi import Depends, FastAPI, HTTPException, UploadFile, Query
+from fastapi.security import APIKeyHeader
+from io import BytesIO
+from PIL import Image, UnidentifiedImageError
+# YOLO may globally wrap Image.open with optional HEIF fallback after loading.
+# Keep Pillow's standard decoder for the JPG/PNG upload validation boundary.
+PILLOW_OPEN = Image.open
+from starlette.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field
+
+try:
+    from .detector import detector, DetectorUnavailable, InvalidImage
+    from .image_fetch import download_image
+    from .preview import create_preview, read_preview
+    from .restock import NoRestockNeeded, RequestIDConflict, RestockConfirmation, save_task
+except ImportError:
+    from detector import detector, DetectorUnavailable, InvalidImage
+    from image_fetch import download_image
+    from preview import create_preview, read_preview
+    from restock import NoRestockNeeded, RequestIDConflict, RestockConfirmation, save_task
+
+logger = logging.getLogger(__name__)
+INSPECTION_TIMEZONE = timezone(timedelta(hours=8))
+
+# 创建应用，供 Uvicorn 启动。
+app = FastAPI(title="Shelf Agent Tools", version="0.3.0")
+
+# 测试数据，不代表真实门店库存。
+SHELVES = {
+    1: {
+        "name": "饮料货架",
+        "expected_skus": ["coca-cola", "fanta", "sprite"],
+        "count_meaning": "商品可见数量，非排面数或实际库存；需人工复核。"
+    },
+    2: {
+        "name": "零食货架",
+        "expected_sku": "chips_original",
+        "target_facings": 3
+    }
+}
+
+# 演示阈值按模型类别设置，适用于完整拍到货架的照片。
+DEMO_VISIBLE_COUNT_TARGETS = {
+    1: {"coca-cola": 4, "fanta": 1, "sprite": 2},
+}
+RESTOCK_API_KEY = APIKeyHeader(name="X-Restock-Key", auto_error=False)
+
+
+@app.post("/restock/tasks", status_code=201, summary="人工确认后创建演示补货任务")
+def create_restock_task(confirmation: RestockConfirmation, key: str | None = Depends(RESTOCK_API_KEY)):
+    expected_key = os.environ.get("SHELF_RESTOCK_API_KEY")
+    if not expected_key:
+        raise HTTPException(status_code=503, detail="补货任务接口尚未配置访问密钥。")
+    if not key or not compare_digest(key.encode(), expected_key.encode()):
+        raise HTTPException(status_code=401, detail="补货任务接口鉴权失败。")
+    if not confirmation.confirmed:
+        raise HTTPException(status_code=400, detail="请先人工核对货架和后仓数量，再确认提交。")
+    target = DEMO_VISIBLE_COUNT_TARGETS.get(confirmation.shelf_id, {}).get(confirmation.product)
+    if target is None:
+        raise HTTPException(status_code=404, detail="该货架没有对应商品的演示陈列目标。")
+    db_path = Path(os.environ.get("SHELF_RESTOCK_DB") or Path(__file__).resolve().parent / "data" / "restock.sqlite3")
+    try:
+        task, created = save_task(db_path, confirmation, target)
+    except RequestIDConflict:
+        raise HTTPException(status_code=409, detail="该提交编号已用于另一组确认数据。") from None
+    except NoRestockNeeded:
+        raise HTTPException(status_code=409, detail="货架已达到目标，或后仓无可用库存。") from None
+    return JSONResponse(task, status_code=201 if created else 200)
+
+
+@app.post("/restock/tasks/query", status_code=201,
+          summary="通过查询参数人工确认演示补货任务",
+          description="用于无法正确发送动态JSON的工作流。与JSON入口使用相同鉴权、人工确认、数量校验和幂等规则；密钥仍只放请求头。")
+def create_restock_task_from_query(
+    request_id: str = Query(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$"),
+    shelf_id: str = Query(min_length=1, max_length=12, pattern=r"^[1-9][0-9]*$"),
+    product: str = Query(min_length=1, max_length=64),
+    counted_on_shelf: str = Query(min_length=1, max_length=12, pattern=r"^(0|[1-9][0-9]*)$"),
+    available_in_backroom: str = Query(min_length=1, max_length=12, pattern=r"^(0|[1-9][0-9]*)$"),
+    confirmed: Literal["true", "false", "True", "False"] = Query(),
+    key: str | None = Depends(RESTOCK_API_KEY),
+):
+    confirmation = RestockConfirmation(
+        request_id=request_id, shelf_id=int(shelf_id), product=product,
+        counted_on_shelf=int(counted_on_shelf),
+        available_in_backroom=int(available_in_backroom), confirmed=confirmed.lower() == "true",
+    )
+    return create_restock_task(confirmation, key)
+
+
+# 浏览器访问 GET /health 时，FastAPI 调用这个函数。
+@app.get("/health")
+def health():
+    # Python 字典会被 FastAPI 转成 JSON 响应。
+    return {
+        "status": "ok",
+        "service": "shelf worker",
+        "message":"货架巡检服务活动服务已开启"
+    }
+#当前的货架接口
+@app.get("/shelves/{shelf_id}")
+def get_shelf(shelf_id: int):
+    shelf = SHELVES.get(shelf_id)
+
+    if shelf is None:
+        raise HTTPException(
+            status_code=404,
+            detail="找不到这个货架"
+        )
+
+    result = {
+        "shelf_id": shelf_id,
+        "data": shelf
+    }
+    targets = DEMO_VISIBLE_COUNT_TARGETS.get(shelf_id)
+    if targets is not None:
+        result["demo_visible_count_targets"] = targets
+    return result
+
+
+async def read_checked_image(file: UploadFile):
+    limit = 5 * 1024 * 1024
+    try:
+        content = await file.read(limit + 1)
+    finally:
+        await file.close()
+
+    return content, validate_image_content(content, file.filename)
+
+
+def validate_image_content(content: bytes, filename: str | None):
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="图片不能超过5MB")
+
+    try:
+        with PILLOW_OPEN(BytesIO(content)) as image:
+            width, height = image.size
+            image_format = image.format
+            if image_format not in {"JPEG", "PNG"}:
+                raise HTTPException(status_code=415, detail="当前仅支持JPG和PNG图片")
+            if width * height > 16_000_000:
+                raise HTTPException(status_code=413, detail="图片像素总数不能超过1600万")
+            image.verify()
+    except Image.DecompressionBombError:
+        raise HTTPException(status_code=413, detail="图片像素总数过大")
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError):
+        raise HTTPException(status_code=400, detail="文件不是有效图片或图片已损坏")
+
+    metadata = {
+        "filename": filename,
+        "width": width,
+        "height": height,
+        "format": image_format,
+        "yolo_connected": False
+    }
+    return metadata
+
+
+# 图片检查接口保留原行为，不加载模型、不保存图片。
+@app.post("/images/check")
+async def check_image(file: UploadFile):
+    _, metadata = await read_checked_image(file)
+    return metadata
+
+
+class DetectionBox(BaseModel):
+    class_id: int
+    class_name: str
+    display_name: str
+    confidence: float
+    bbox_xyxy: list[float] = Field(description="经EXIF方向校正后，图片像素坐标[x1,y1,x2,y2]。", min_length=4, max_length=4)
+
+
+class DetectionResult(BaseModel):
+    filename: str | None
+    width: int
+    height: int
+    format: str
+    yolo_connected: bool
+    model_id: str
+    weights_sha256: str
+    device: str
+    confidence_threshold: float
+    nms_iou: float
+    max_detections: int
+    counts: dict[str, int]
+    total_visible: int
+    detections: list[DetectionBox]
+    count_meaning: str
+    requires_review: bool
+
+
+@app.post("/images/detect", response_model=DetectionResult,
+          summary="检测三类饮料并返回可见数量",
+          description="上传JPG/PNG图片（最多5MB、1600万像素）。只返回检测结果，不判断缺货、不创建补货任务。")
+async def detect_image(file: UploadFile, confidence: float = Query(default=0.25, ge=0.05, le=0.95)):
+    content, metadata = await read_checked_image(file)
+    return await run_detection(content, metadata, confidence)
+
+
+async def run_detection(content, metadata, confidence):
+    try:
+        result = await run_in_threadpool(detector.predict, content, confidence)
+    except InvalidImage as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except DetectorUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Drink image inference failed")
+        raise HTTPException(status_code=500, detail="图片检测失败，请查看后端日志。") from exc
+    return {**metadata, **result}
+
+
+class ImageURLRequest(BaseModel):
+    image_url: str = Field(min_length=1, max_length=16384, repr=False,
+                           description='开始节点image变量提供的临时OBS图片地址，不是本机文件路径。')
+    confidence: float = Field(default=0.25, ge=0.05, le=0.95)
+    include_preview: bool = False
+
+
+class ImageURLResult(DetectionResult):
+    inspected_at: str = Field(description="服务器完成检测的时间，UTC+08:00。")
+    preview_path: str | None = None
+
+
+@app.post('/images/detect-url', response_model=ImageURLResult, response_model_exclude_unset=True,
+          summary='通过AgentArts临时图片地址检测饮料',
+          description='接收JSON图片地址，在允许的OBS域名下载JPG/PNG后检测。图片最多5MB、1600万像素，不保存图片和授权地址。')
+async def detect_image_url(body: ImageURLRequest):
+    content, filename = await run_in_threadpool(download_image, body.image_url)
+    metadata = await run_in_threadpool(validate_image_content, content, filename)
+    result = await run_detection(content, metadata, body.confidence)
+    inspected_at = datetime.now(INSPECTION_TIMEZONE)
+    result["inspected_at"] = inspected_at.isoformat(timespec="seconds")
+    if body.include_preview:
+        result["preview_path"] = await run_in_threadpool(
+            create_preview, content, result["detections"], PILLOW_OPEN, inspected_at
+        )
+    return result
+
+
+@app.get("/images/previews/{key}.jpg", response_class=Response)
+def get_detection_preview(key: str):
+    content = read_preview(key)
+    if content is None:
+        raise HTTPException(status_code=404, detail="标注图已失效，请重新检测。")
+    return Response(content, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+

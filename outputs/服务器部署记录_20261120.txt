@@ -1,0 +1,74 @@
+货架巡检后端服务器部署记录
+日期：2026-11-20
+
+已验证的固定入口
+API 基址：https://124.223.197.235:16666
+接口文档：https://124.223.197.235:16666/docs
+健康检查：https://124.223.197.235:16666/health
+已配置 Let's Encrypt 固定 IP 正式证书；公网证书校验通过。
+普通 HTTP 访问同一端口会跳转 HTTPS。
+Cloudflare 已不再是此服务器入口的依赖。
+
+服务器配置
+OpenCloudOS 9.2，2 核，8 GB 内存；采用 CPU 推理。
+独立应用目录：/opt/shelf-agent/app
+独立虚拟环境：/opt/shelf-agent/venv
+任务数据库：/opt/shelf-agent/state/restock.sqlite3
+服务配置：/etc/systemd/system/shelf-agent.service
+环境与补货密钥：/etc/shelf-agent.env（仅 root 可读，不包含在本记录中）
+Nginx 独立配置：/www/server/panel/vhost/nginx/shelf-agent.conf
+Certbot 独立环境：/opt/shelf-agent/certbot-venv（5.10.0）
+证书目录：/etc/shelf-agent-tls/live/shelf-agent-ip
+证书自动续期：shelf-agent-cert-renew.timer，每天 00/12 时检查，随机延迟不超过 20 分钟。
+续期成功后运行 /opt/shelf-agent/reload-nginx.sh，校验 Nginx 配置并平滑加载证书。
+首次证书到期时间：2026-11-26 22:02:54 UTC，后续由自动续期更新。
+Nginx 外部端口：16666；Uvicorn 仅监听 127.0.0.1:18090。
+服务账号 shelf-agent，无交互式 shell。
+systemd 已设置开机启动、失败后自动重启、CPU/内存限额。
+完整依赖快照：/opt/shelf-agent/requirements-resolved.txt
+
+常用运维命令（在服务器上执行）
+systemctl status shelf-agent --no-pager
+systemctl restart shelf-agent
+journalctl -u shelf-agent -n 80 --no-pager
+systemctl list-timers shelf-agent-cert-renew.timer --no-pager
+journalctl -u shelf-agent-cert-renew -n 50 --no-pager
+curl -fsS http://127.0.0.1:18090/health
+
+运行版本
+torch 2.14.0+cpu；torchvision 0.29.0+cpu
+ultralytics 8.4.161；fastapi 0.162.2；uvicorn 0.54.0
+Pillow 12.3.0；python-multipart 0.0.32
+模型：drinks-yolo11n-baseline20.pt
+模型 SHA-256：c50f80eb3e4aa6465610bc8e8de334292f54cfa0d69e5b981d1f4e4488cc7d63
+传输包 SHA-256：ceeb3ecdc30b9124f551ea1abe1fa9738ebe2aa2f926ed49076d5f3e1acf20bb
+
+验证结果
+公网 GET /health：200。
+公网 GET /docs：200。
+HTTPS 公网健康接口、接口文档：200，使用系统可信证书校验，未跳过验证。
+HTTPS 公网图片检测：200，CPU 返回 37 个可见目标。
+HTTP 同端口访问：301，跳转对应 HTTPS 地址。
+Certbot 模拟续期及续期后 Nginx 校验、平滑加载：通过。
+正式续期 systemd 单元手动执行验证：通过（未到续期时间时正常退出）。
+HTTPS 补货鉴权、未确认拒绝、幂等重试与重启后任务保留：通过。
+自动续期使用 systemd 的随机延迟，不再叠加 Certbot 自带的随机等待。
+公网 POST /images/detect：200；1920x1080 公开训练集样图；CPU 检出 37 个目标。
+本次公网检测请求用时约 13.17 秒，包含网络传输与首次模型加载；非性能基准或准确率评测。
+GET /shelves/1：200；GET /shelves/99：404。
+补货无密钥：401；confirmed=false：400。
+演示补货首次请求：201；原参数重试：200；任务编号一致，补货量 1。
+重启服务后同一补货请求仍返回原任务：通过。
+测试任务 request_id：server-deployment-smoke-20261120。
+服务器验证脚本：/opt/shelf-agent/verify-server.py
+服务器验证结果：/opt/shelf-agent/state/verification.json
+标注图绘制与缓存读取：通过，测试生成 JPEG 372122 字节。
+
+迁移说明
+服务器数据库是新建的演示任务库，尚未迁入 Windows 电脑上的历史演示任务。
+AgentArts 配置尚未由本次部署自动修改。
+迁移时涉及：查询货架 HTTP 域名、饮料检测 HTTP 域名、整理视觉结果的 preview_base_url、补货插件 URL 和补货插件密钥。
+密钥固定保存在服务器环境文件中，重启服务无需重新生成。
+迁移 AgentArts 时使用上述 HTTPS 基址，不使用普通 HTTP。
+标注图仍保留原有的内存缓存机制：有效期约 15 分钟，服务重启后失效。
+模型支持 coca-cola、fanta、sprite 三类；检测数量不是库存或排面数。

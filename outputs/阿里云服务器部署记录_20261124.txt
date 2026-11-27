@@ -1,0 +1,79 @@
+ICT 阿里云服务器部署记录
+日期：2026-11-24（UTC+08）
+
+一、完成状态
+新服务器后端与现有饮料模型已部署成功，公网 HTTPS 验收通过。
+本次完成服务器部署；尚未修改 AgentArts 工作流或插件配置。
+
+二、访问地址
+服务入口：https://123.57.65.127
+接口文档：https://123.57.65.127/docs
+健康检查：https://123.57.65.127/health
+OpenAPI：https://123.57.65.127/openapi.json
+货架查询：https://123.57.65.127/shelves/1
+图片上传检测：POST /images/detect
+AgentArts 图片地址检测：POST /images/detect-url
+人工确认补货任务：POST /restock/tasks
+HTTP 80 自动跳转 HTTPS，保留证书验证路径。
+
+三、运行结构
+服务器：123.57.65.127，SSH 用户 admin（sudo 可用）
+系统：Ubuntu 22.04.5 LTS，x86_64，Python 3.10.12
+配置：2 vCPU，标称 2GB 内存，40GB 系统盘；已添加 2GB Swap。
+项目目录：/opt/shelf-agent/app
+应用环境：/opt/shelf-agent/venv
+内部 API：127.0.0.1:18090，仅监听回环地址
+公网入口：Nginx 80/443
+系统服务：shelf-agent.service，已启用开机自启、异常退出自动重启。
+数据库：/opt/shelf-agent/state/restock.sqlite3
+服务配置：/etc/shelf-agent.env，仅 root 可读写，包含新服务器独立补货密钥。
+Nginx 站点：/etc/nginx/sites-available/shelf-agent
+
+四、HTTPS
+已签发公开可信的 Let's Encrypt IP 证书，SAN 为 123.57.65.127。
+签发时到期时间：2026-12-01 04:26:07 UTC（UTC+08 为 12:26:07）。
+证书目录：/etc/shelf-agent-tls/live/shelf-agent-ip/
+证书环境：/opt/shelf-agent/certbot-venv，Certbot 固定为 5.10.0。
+续期服务：shelf-agent-cert-renew.service
+续期定时器：shelf-agent-cert-renew.timer，每日 00/12 点附加最多 20 分钟随机延迟。
+已通过模拟续期与 Nginx 重载钩子测试，实际续期单元执行 Result=success。
+本证书为短期 IP 证书，需要保持定时器、服务器与公网 80 端口正常。
+
+五、验收结果
+健康检查、OpenAPI、货架 1 查询：200。
+不存在的货架 99：404。
+补货接口无密钥：401；已鉴权但 confirmed=false：400。
+首次演示任务创建：201；相同 request_id 和数据重试：200，任务编号不变。
+重启后端后，同一任务仍可返回，数据持久化通过。
+验收任务 request_id：aliyun-deployment-smoke-20261124；演示补货数量 1。
+真实图片上传检测：服务器内部 200，公网 HTTPS 200。
+模型：drinks-yolo11n-baseline20，CPU 推理。
+权重 SHA256：c50f80eb3e4aa6465610bc8e8de334292f54cfa0d69e5b981d1f4e4488cc7d63
+测试图片检出 coca-cola 37、fanta 0、sprite 0，仅证明推理链路通过，不是独立精度评估。
+内部冷启动图片请求约 6.12 秒；本次公网已预热请求约 3.50 秒，均不是性能承诺。
+标注图生成与临时缓存组件测试通过；本次未使用新的 AgentArts OBS 临时图片地址验收。
+pip check：No broken requirements found。
+shelf-agent、nginx、证书续期定时器均 active/enabled。
+
+六、维护命令（登录云服务器后执行）
+重启后端：sudo systemctl restart shelf-agent
+检查状态：sudo systemctl status shelf-agent --no-pager
+查看近期日志：sudo journalctl -u shelf-agent -n 80 --no-pager
+检查 Nginx：sudo nginx -t
+检查续期定时器：sudo systemctl list-timers shelf-agent-cert-renew.timer --no-pager
+
+七、边界与明日继续点
+当前仅支持 coca-cola、fanta、sprite 三类；数量是可见检出数，不是库存或正面排面数。
+补货为演示任务登记，不会实际扣减库存或执行物理补货。
+本机数据库为新建，未迁移实验室服务器或 Windows 的历史演示任务；实验室服务器未停止或修改。
+AgentArts 的插件 IP URL 限制不会因为换服务器自动消失；域名接入与工作流联调留待下一步。
+明日先验证 AgentArts HTTP 节点能否得到真实 body/status_code，再决定插件域名接入。
+工作流域名、图片预览链接基址和补货密钥尚未切换到本机。
+关闭个人电脑、浏览器或 SSH 终端，不会主动停止本机已启动的系统服务。
+服务器订购期为半年，准确到期时间与续费价格以阿里云实例订单为准。
+
+八、本地验收附件
+阿里云服务验收_20261124.json
+阿里云公网验收_20261124.json
+阿里云服务器依赖锁定_20261124.txt
+部署脚本位于项目 deploy 目录，部署私钥不包含在发布包和本记录中。
