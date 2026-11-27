@@ -24,3 +24,4 @@ work/ultralytics-config/
 *.whl
 ~$*
 .venv/
+outputs/agentarts/*.private.jsonl
