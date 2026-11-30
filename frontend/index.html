@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ShelfFlow · 货架缺货核验与补货协同动态数据平台</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">▤</span>
+      <div>
+        ShelfFlow
+        <small>华为ICT创新赛 · 实时数据平台</small>
+      </div>
+    </div>
+
+    <div class="nav-caption">业务协同与实验中心</div>
+    <nav aria-label="主导航">
+      <button class="nav active" data-view="inspection">
+        <span>▦</span>实时巡检工作台<i>LIVE</i>
+      </button>
+      <button class="nav" data-view="tasks">
+        <span>☷</span>线上补货账本<i id="nav-count">0</i>
+      </button>
+      <button class="nav" data-view="analytics">
+        <span>◫</span>模型与数据报告<i>20EP</i>
+      </button>
+      <button class="nav" data-view="architecture">
+        <span>◧</span>云端架构与验收<i>TLS</i>
+      </button>
+      <button class="nav" data-view="knowledge">
+        <span>▧</span>知识库与合规边界<i>v1.1</i>
+      </button>
+    </nav>
+
+    <div class="side-telemetry">
+      <div class="telemetry-row">
+        <span class="pulse-dot" id="conn-dot"></span>
+        <strong id="conn-label">正在连接阿里云…</strong>
+      </div>
+      <div class="telemetry-meta">
+        <span>节点：123.57.65.127</span>
+        <span id="ping-ms">延迟 — ms</span>
+      </div>
+      <div class="telemetry-meta">
+        <span>模型：yolo11n-baseline20</span>
+        <span id="uptime-label">运行 —</span>
+      </div>
+      <label class="auto-sync-toggle">
+        <input type="checkbox" id="auto-sync" checked>
+        <span>每 4 秒自动同步 AgentArts 变动</span>
+      </label>
+    </div>
+
+    <div class="side-footer">
+      <span class="avatar">ICT</span>
+      <div>
+        AgentArts × FastAPI
+        <small id="auth-mode-label">只读安全连接 · 密钥受控</small>
+      </div>
+      <button class="key-btn" id="open-auth" title="门店写入密钥配置">🔑</button>
+    </div>
+  </aside>
+
+  <div class="shell">
+    <header>
+      <div class="header-left">
+        <span class="breadcrumb">ShelfFlow 生产环境</span>
+        <span class="slash">/</span>
+        <span id="breadcrumb-title">实时巡检工作台</span>
+      </div>
+      <div class="header-right">
+        <span class="live-pill" id="sync-badge">● 实时连接阿里云 SQLite 与 YOLO11n</span>
+        <button class="button mini ghost" id="refresh-now">↻ 立即同步</button>
+        <a class="button mini ghost link-btn" href="/docs" target="_blank" rel="noopener">OpenAPI 文档 ↗</a>
+        <time id="clock"></time>
+      </div>
+    </header>
+
+    <main>
+      <!-- VIEW 1: LIVE VISION WORKBENCH -->
+      <section id="inspection" class="view">
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">REAL-TIME VISION &amp; HUMAN-IN-THE-LOOP / 01</div>
+            <h1>视觉线索实时感知，每一次补货皆有依据<span>。</span></h1>
+            <p>支持直接上传货架照片调用阿里云 YOLO11n 实时推理，并自动同步华为云 AgentArts 最新巡检与工单状态。</p>
+          </div>
+          <div class="heading-actions">
+            <button class="button ghost" id="run-shortage-sample">⚡ 实测缺货样图（可乐待复核）</button>
+            <button class="button ghost" id="run-full-sample">⚡ 实测达标样图（三品齐全）</button>
+            <button class="button dark" id="choose-image">＋ 上传照片实时推理</button>
+            <input type="file" id="upload" accept="image/jpeg,image/png" hidden>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="stat">
+            <span>当前画面可见检出总数</span>
+            <div>
+              <strong id="stat-visible">41</strong>
+              <small>瓶/罐</small>
+              <em class="mint" id="stat-source-tag">基准样图</em>
+            </div>
+            <p id="stat-inspected-at">等待触发实时推理或 AgentArts 同步</p>
+          </div>
+          <div class="stat">
+            <span>推理耗时与模型设备</span>
+            <div>
+              <strong id="stat-latency">3.50</strong>
+              <small id="stat-latency-unit">s</small>
+              <em class="teal" id="stat-device-tag">CPU · 640px</em>
+            </div>
+            <p id="stat-model-hash">SHA256: c50f80eb…88cc7d63</p>
+          </div>
+          <div class="stat clickable" data-jump="tasks" data-jump-filter="pending">
+            <span>线上待执行补货任务（SQLite）</span>
+            <div>
+              <strong id="stat-pending">00</strong>
+              <small>项</small>
+              <em class="amber" id="stat-planned-units">待补 0 个</em>
+            </div>
+            <p>与 AgentArts「补货确认」工作流实时互通</p>
+          </div>
+          <div class="stat clickable" data-jump="tasks" data-jump-filter="completed">
+            <span>线上人工确认完成任务</span>
+            <div>
+              <strong id="stat-completed">00</strong>
+              <small>项</small>
+              <em class="mint" id="stat-completed-units">已补 0 个</em>
+            </div>
+            <p>记录店员完成声明 · 未自动扣减库存</p>
+          </div>
+        </div>
+
+        <div class="workspace">
+          <section class="panel image-panel">
+            <div class="panel-heading">
+              <div>
+                <h2>1号饮料货架 · 视觉检测画布</h2>
+                <p id="canvas-subtitle">支持服务端时间戳标注图与前端 SVG 交互框叠加对比</p>
+              </div>
+              <div class="canvas-controls">
+                <label class="conf-control" title="调整实时检测置信度阈值">
+                  <span>置信度 <b id="conf-val">0.25</b></span>
+                  <input type="range" id="conf-slider" min="0.10" max="0.85" step="0.05" value="0.25">
+                </label>
+                <div class="class-pills" id="box-filter-pills">
+                  <button class="active" data-cls="all">全部</button>
+                  <button data-cls="coca-cola">可乐</button>
+                  <button data-cls="fanta">芬达</button>
+                  <button data-cls="sprite">雪碧</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="photo-wrap" id="photo-stage">
+              <img id="shelf-photo" src="assets/detection-sample.jpg" alt="货架巡检图像">
+              <svg id="bbox-overlay" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-label="检测框交互层"></svg>
+              <div class="loading-mask" id="detect-loading" hidden>
+                <div class="spinner"></div>
+                <span>正在调用阿里云 YOLO11n CPU 模型实时推理…</span>
+              </div>
+              <div class="photo-label">
+                <span class="status-dot"></span>
+                <span id="photo-caption">历史标注样例 · 点击右上角按钮可执行真实云端 YOLO 推理</span>
+              </div>
+              <div class="box-tooltip" id="box-tooltip" hidden></div>
+              <button class="expand" id="expand-image" title="放大查看高清检测图">⤢</button>
+            </div>
+
+            <div class="image-footer">
+              <span>注：图像原始时间戳≠系统检测时间；可见检出数≠正面排面数或仓库实际库存。</span>
+              <div class="footer-btns">
+                <label class="inline-check"><input type="checkbox" id="toggle-svg-boxes" checked> 显示交互高亮框</label>
+                <button class="text-button" id="restore-sample">恢复初始样图 ↗</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel result-panel">
+            <div class="panel-heading">
+              <div>
+                <h2>陈列对照与人工复核</h2>
+                <p>自动比对 1号货架 `/shelves/1` 演示可见目标</p>
+              </div>
+              <span class="tag" id="overall-review-badge">待复核</span>
+            </div>
+
+            <div class="sku-cards" id="sku-cards">
+              <!-- Populated dynamically -->
+            </div>
+
+            <div class="review-note" id="inspection-summary-box">
+              <b>◎ 协同门禁说明（Human-in-the-Loop）</b>
+              <p id="inspection-summary-text">模型在密集摆放、反光与遮挡场景下存在约 1.19 个/图的平均绝对计数误差。低于目标商品必须经店员盘点货架与后仓后再创建任务。</p>
+            </div>
+
+            <button class="button green full" id="prepare-task">
+              <span>人工盘点核实并创建补货任务</span>
+              <span>↗</span>
+            </button>
+            <div class="under-button" id="write-mode-hint">当前支持沙盒演练，或点击左下角 🔑 输入密钥直连线上数据库</div>
+          </section>
+        </div>
+
+        <div class="process">
+          <span class="process-title">端到端业务闭环</span>
+          <span class="step-chip done"><i>01</i> 图像上传与 YOLO11n 推理</span><b>→</b>
+          <span class="step-chip done"><i>02</i> 陈列目标比对与缺货预警</span><b>→</b>
+          <span class="step-chip done"><i>03</i> 店员盘点与二次确认建单</span><b>→</b>
+          <span class="step-chip done"><i>04</i> 按编号查询与全量完成登记</span><b>→</b>
+          <span class="step-chip done"><i>05</i> 二次拍照视觉复检</span>
+        </div>
+
+        <section class="panel task-panel">
+          <div class="panel-heading">
+            <div>
+              <h2>最新线上补货工单动态 <span class="number-badge" id="home-task-total">0</span></h2>
+              <p>实时读取阿里云 `/opt/shelf-agent/state/restock.sqlite3` 真实记录（含华为云 AgentArts 创建的任务）</p>
+            </div>
+            <button class="button mini ghost" data-jump="tasks">进入完整账本管理 →</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>32位任务编号 (task_id)</th>
+                  <th>货架 / 商品</th>
+                  <th>盘点 / 目标 / 后仓</th>
+                  <th>计划补货</th>
+                  <th>当前状态</th>
+                  <th>创建时间 (UTC+8)</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="home-task-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- VIEW 2: CLOUD TASK LEDGER -->
+      <section id="tasks" class="view" hidden>
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">REAL-TIME SQLITE TASK LEDGER / 02</div>
+            <h1>每一笔补货与核销，全程可追溯<span>。</span></h1>
+            <p>在华为云 AgentArts 对话中创建或完成登记的任务，将在 4 秒内自动同步至本账本。</p>
+          </div>
+          <div class="heading-actions">
+            <input type="search" id="task-search" class="search-input" placeholder="搜索 task_id / request_id / 商品…">
+            <button class="button dark" id="new-task-btn">＋ 人工确认新建任务</button>
+          </div>
+        </div>
+
+        <div class="sku-ledger-strip" id="sku-ledger-strip"></div>
+
+        <section class="panel task-panel">
+          <div class="panel-heading">
+            <div>
+              <h2>线上真实补货任务列表 <span class="number-badge" id="ledger-total">0</span></h2>
+              <p>幂等键 `request_id` 防重复建单；`completed` 状态代表店员人工全量完成声明（`inventory_deducted=false`）。</p>
+            </div>
+            <div class="filters" id="ledger-filters">
+              <button class="active" data-filter="all">全部</button>
+              <button data-filter="pending">待执行 (Pending)</button>
+              <button data-filter="completed">已登记完成 (Completed)</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>任务编号 (task_id)</th>
+                  <th>幂等请求号 (request_id)</th>
+                  <th>货架 / 商品</th>
+                  <th>盘点 / 目标 / 后仓</th>
+                  <th>补货数量</th>
+                  <th>状态</th>
+                  <th>时间记录 (UTC+8)</th>
+                  <th>详情 / 核销</th>
+                </tr>
+              </thead>
+              <tbody id="ledger-task-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- VIEW 3: MODEL TRAINING & DATA REPORT -->
+      <section id="analytics" class="view" hidden>
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">DATASET GOVERNANCE, 20-EPOCH TRAINING &amp; MAE AUDIT / 03</div>
+            <h1>从 54,686 个标注框到计数误差复核：全量实验报告<span>。</span></h1>
+            <p>所有图表均基于本项目真实实验产物（`preparation_report.json`、`results.csv`、`validation-audit/report.json`）动态渲染。</p>
+          </div>
+          <div class="report-badges">
+            <span class="tag">RTX 5060 Laptop GPU 训练</span>
+            <span class="tag">Ultralytics 8.4.161 · YOLO11n</span>
+            <span class="tag">阿里云 2vCPU 线上推理</span>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="stat">
+            <span>清洗后总样本与边界框</span>
+            <div><strong>2,249</strong><small>张图</small><em class="mint">54,686 框</em></div>
+            <p>Train 1,547 / Valid 486 / Test 216（零重图）</p>
+          </div>
+          <div class="stat">
+            <span>20轮正式基线 mAP@50</span>
+            <div><strong>96.07</strong><small>%</small><em class="teal">峰值 96.11%</em></div>
+            <p>mAP@50:95 达 56.21%（较3轮提升 +2.70%）</p>
+          </div>
+          <div class="stat">
+            <span>486张验证集总计数 MAE</span>
+            <div><strong>1.193</strong><small>个/图</small><em class="amber">179/486 零误差</em></div>
+            <p>conf=0.25, iou=0.7 逐图复核真实误差</p>
+          </div>
+          <div class="stat">
+            <span>跨集拍摄时间邻近审计</span>
+            <div><strong>295</strong><small>/ 486张</small><em class="amber">≤60s 邻近</em></div>
+            <p>证明需独立门店评测，支撑人工复核机制</p>
+          </div>
+        </div>
+
+        <div class="report-grid-2">
+          <section class="panel chart-panel">
+            <div class="panel-heading">
+              <div>
+                <h2>YOLO11n 20轮正式训练逐轮动态曲线</h2>
+                <p>鼠标悬停曲线可逐轮查看精确指标（AdamW, lr0=0.001, imgsz=640, 最后5轮关闭 Mosaic）</p>
+              </div>
+              <div class="filters" id="chart-mode-tabs">
+                <button class="active" data-chart="metrics">检测精度曲线 (P/R/mAP)</button>
+                <button data-chart="losses">训练与验证 Loss 收敛</button>
+                <button data-chart="compare">3轮联调 vs 20轮基线</button>
+              </div>
+            </div>
+            <div class="svg-chart-wrap">
+              <svg id="training-svg" viewBox="0 0 760 310" aria-label="20轮训练指标趋势图"></svg>
+              <div class="chart-hover-card" id="chart-hover-card">将鼠标移至图表圆点查看逐轮（Epoch 1–20）精确训练日志数值</div>
+            </div>
+          </section>
+
+          <section class="panel chart-panel">
+            <div class="panel-heading">
+              <div>
+                <h2>验证集（486张）逐类计数误差复核（Count MAE）</h2>
+                <p>核心工程发现：mAP 提升至 96.07% 后总计数误差仍为 1.193 个/图，直接论证“不自动下单”的必要性</p>
+              </div>
+              <span class="tag">conf=0.25 · NMS 0.7</span>
+            </div>
+            <div class="mae-body" id="mae-comparison-box"></div>
+          </section>
+        </div>
+
+        <div class="report-grid-2">
+          <section class="panel chart-panel">
+            <div class="panel-heading">
+              <div>
+                <h2>数据集划分与标注清洗台账（soda-bottles v4）</h2>
+                <p>CC BY 4.0 授权副本，保留原件只读；共修正 27 处异常标注，SHA-256 完整性校验全部通过</p>
+              </div>
+              <span class="tag">54,686 矩形框</span>
+            </div>
+            <div class="dataset-breakdown" id="dataset-breakdown"></div>
+          </section>
+
+          <section class="panel chart-panel">
+            <div class="panel-heading">
+              <div>
+                <h2>验证集真实标注 vs 模型预测目视抽查对照图</h2>
+                <p>按三类主商品分别选取不同陈列密度样本（左侧 Ground Truth 标注，右侧 20轮基线预测输出）</p>
+              </div>
+              <span class="tag">点击图片高清放大</span>
+            </div>
+            <div class="audit-gallery">
+              <figure class="audit-card" data-zoom="assets/audit-review-1.jpg" data-caption="验证集抽查对照图 1（左侧真实标注 vs 右侧 20轮 YOLO11n 预测框）">
+                <img src="assets/audit-review-1.jpg" alt="验证集抽查对照图 1" loading="lazy">
+                <figcaption>抽查组 A：密集排面与斜角透视对照 <span>点击放大 ⤢</span></figcaption>
+              </figure>
+              <figure class="audit-card" data-zoom="assets/audit-review-2.jpg" data-caption="验证集抽查对照图 2（左侧真实标注 vs 右侧 20轮 YOLO11n 预测框）">
+                <img src="assets/audit-review-2.jpg" alt="验证集抽查对照图 2" loading="lazy">
+                <figcaption>抽查组 B：混合品类冰柜层架与边缘遮挡对照 <span>点击放大 ⤢</span></figcaption>
+              </figure>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- VIEW 4: ARCHITECTURE & LIVE VERIFICATION -->
+      <section id="architecture" class="view" hidden>
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">CLOUD ARCHITECTURE &amp; LIVE ENDPOINT PROBE / 04</div>
+            <h1>华为云 AgentArts × 阿里云生产底座：全链路架构与在线验收<span>。</span></h1>
+            <p>展示跨云协同拓扑、安全鉴权边界、服务器持久化验收指标，并支持现场实时拨测各 API 节点。</p>
+          </div>
+          <button class="button green" id="run-live-probe">⚡ 一键实时拨测线上接口</button>
+        </div>
+
+        <section class="panel arch-panel">
+          <div class="panel-heading">
+            <div>
+              <h2>跨云端到端协同拓扑（点击任意模块查看技术规格）</h2>
+              <p>华为云西南-贵阳一 AgentArts 智能体编排 ↔ 阿里云华北2-北京 HTTPS 视觉与账本服务</p>
+            </div>
+            <span class="tag">TLS 1.3 · systemd 自愈</span>
+          </div>
+          <div class="arch-diagram" id="arch-diagram"></div>
+          <div class="arch-detail-bar" id="arch-detail-bar">点击上方任意架构节点，查看其真实输入输出契约、安全防护与部署路径。</div>
+        </section>
+
+        <div class="report-grid-2">
+          <section class="panel chart-panel">
+            <div class="panel-heading">
+              <div>
+                <h2>线上 API 实时健康拨测台</h2>
+                <p>从当前浏览器直接向阿里云生产入口发起真实 HTTP 请求，验证状态码、鉴权拦截与响应延迟</p>
+              </div>
+              <span class="tag" id="probe-summary-tag">准备就绪</span>
+            </div>
+            <div class="probe-list" id="probe-list"></div>
+          </section>
+
+          <section class="panel chart-panel">
+            <div class="panel-heading">
+              <div>
+                <h2>生产环境部署与端到端性能基线记录</h2>
+                <p>汇总自 `阿里云服务器部署记录_20261124.txt` 及华为云 AgentArts 全链路实测日志</p>
+              </div>
+              <span class="tag">实测真值 · 非虚构承诺</span>
+            </div>
+            <div class="benchmark-list" id="benchmark-list"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- VIEW 5: KNOWLEDGE BASE & GUARDRAILS -->
+      <section id="knowledge" class="view" hidden>
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">RAG KNOWLEDGE BASE v1.1 &amp; SAFETY GUARDRAILS / 05</div>
+            <h1>有规范与诚实边界，AI 才能进入真实门店工作流<span>。</span></h1>
+            <p>与华为云 AgentArts `货架巡检与补货操作知识库`（`pangu_rerank` 精排）完全同步的 v1.1 版规范全文。</p>
+          </div>
+        </div>
+
+        <div class="knowledge-grid" id="kb-cards"></div>
+
+        <section class="panel guardrail-panel">
+          <div class="panel-heading">
+            <div>
+              <h2>系统安全与工程诚实性六大硬边界</h2>
+              <p>从后端代码校验、网络白名单到智能体提示词多层强制执行，不靠“口头约定”</p>
+            </div>
+            <span class="tag">Defense in Depth</span>
+          </div>
+          <div class="guardrail-grid" id="guardrail-grid"></div>
+        </section>
+      </section>
+
+      <footer>
+        <strong>ShelfFlow v0.5</strong>
+        <span>华为ICT创新赛 · 货架缺货核验与补货协同智能体</span>
+        <small>阿里云 Ubuntu 22.04 LTS · Let's Encrypt HTTPS · 数据每 4 秒与 SQLite 实时同步</small>
+      </footer>
+    </main>
+  </div>
+
+  <dialog id="dialog">
+    <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+    <div id="dialog-content"></div>
+  </dialog>
+  <div role="status" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

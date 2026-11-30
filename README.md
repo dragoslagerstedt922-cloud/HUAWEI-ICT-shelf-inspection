@@ -13,21 +13,21 @@
 
 图片计数需要人工复核，不能等同于库存或排面数。任务登记不代表实际补货完成。当前模型只支持上述三类饮料。
 
-### 2026-11-30扩展进度
+### 2026-11-30 全闭环上线与动态数据平台（v0.5.0）
 
-- 巡检补货操作知识库已在AgentArts关联，已观察到成功的知识库调用；知识资料与图标位于 `outputs/knowledge/`。
-- 本地后端0.4.0新增受密钥保护的任务列表、按编号查询及人工全量完成登记。完成数量必须等于任务计划数量，重复相同登记保留原完成时间；未自动核实实物、未扣减库存、未关联图片复检。
-- `work/verify_task_lifecycle.py` 使用临时数据库执行HTTP验收，26项检查通过，不操作生产任务。
-- 本次服务器SSH在Banner阶段超时；公网HTTPS仍可访问，观察到线上版本仍为0.3.0。0.4.0尚未部署，AgentArts尚未接入查询和完成登记工作流。不能据本地实现宣称线上已支持。
-- 待部署接口：`GET /restock/tasks`、`GET /restock/tasks/{task_id}`、`POST /restock/tasks/{task_id}/complete` 及其 `/query` 兼容入口。接入说明见 `outputs/任务查询与完成登记接入说明_20261130.txt`。现有知识库中的旧能力说明应在部署及工作流接入后再更新。
+- **阿里云生产端已升级至 `0.5.0` 并通过公网 HTTPS 实测**：线上已正式启用 `GET /restock/tasks`、`GET /restock/tasks/{task_id}`、`POST /restock/tasks/{task_id}/complete`（及 `/query` 兼容入口），以及前端只读实时总览 `GET /api/dashboard/overview` 与在线检测预览 `POST /api/dashboard/detect`。
+- **华为云 AgentArts 四工作流 + 知识库 v1.1 全闭环跑通**：主智能体已完整挂载「货架巡检练习」「补货确认」「补货任务查询」「补货完成登记」四条工作流及 `v1.1` 版操作知识库（`outputs/knowledge/`），5 步端到端对话实测通过。
+- **ShelfFlow 动态数据与实验报告平台上线（`frontend/`）**：部署于 `https://123.57.65.127/dashboard/`，支持网页实时调用阿里云 YOLO11n 检测与 SVG 交互框叠加、每 4 秒自动同步 SQLite 真实补货任务账本，并完整展示 20 轮训练曲线、486 张验证集计数 MAE 复核、架构拓扑在线拨测与合规边界。
+- `work/verify_task_lifecycle.py` 使用临时数据库执行 HTTP 生命周期验收通过，不操作生产任务。
 
 ## 目录
 
 | 目录 | 内容 |
 | --- | --- |
-| backend | FastAPI、检测、图片下载与预览、补货持久化 |
+| backend | FastAPI (`v0.5.0`)、YOLO11n 检测、OBS 受限图片下载与标注预览、SQLite 补货持久化与看板只读总览 |
+| frontend | ShelfFlow 动态巡检工作台、线上任务账本同步、训练与验证报告可视化网页 |
 | deploy | Linux部署、Nginx、systemd、证书和接口验证脚本 |
-| outputs | 项目说明、历史实施记录、验收结果、工作流代码与图标 |
+| outputs | 项目说明、历史实施记录、验收结果、知识库文档(`v1.1`)、工作流代码与图标 |
 | work | 数据准备、训练、复核及开发验证脚本与记录 |
 
 历史文件描述的是各自日期的状态，当前进度以本文件为准。

@@ -1,29 +1,32 @@
 #用于返回明确的HTTP错误
 import logging
 import os
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from secrets import compare_digest
+from threading import Lock
 from typing import Literal
 from fastapi import Depends, FastAPI, HTTPException, UploadFile, Query, Path as PathParameter
 from fastapi.security import APIKeyHeader
+from fastapi.staticfiles import StaticFiles
 from io import BytesIO
 from PIL import Image, UnidentifiedImageError
 # YOLO may globally wrap Image.open with optional HEIF fallback after loading.
 # Keep Pillow's standard decoder for the JPG/PNG upload validation boundary.
 PILLOW_OPEN = Image.open
 from starlette.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 try:
-    from .detector import detector, DetectorUnavailable, InvalidImage
+    from .detector import MODEL_PATH, detector, DetectorUnavailable, InvalidImage
     from .image_fetch import download_image
     from .preview import create_preview, read_preview
     from .restock import NoRestockNeeded, RequestIDConflict, RestockConfirmation, save_task
     from .restock import RestockCompletion, TaskNotFound, CompletionConflict, get_task, list_tasks, complete_task
 except ImportError:
-    from detector import detector, DetectorUnavailable, InvalidImage
+    from detector import MODEL_PATH, detector, DetectorUnavailable, InvalidImage
     from image_fetch import download_image
     from preview import create_preview, read_preview
     from restock import NoRestockNeeded, RequestIDConflict, RestockConfirmation, save_task
@@ -31,9 +34,13 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 INSPECTION_TIMEZONE = timezone(timedelta(hours=8))
+STARTED_AT = datetime.now(INSPECTION_TIMEZONE)
+INSPECTION_STATE_LOCK = Lock()
+LATEST_INSPECTION: dict | None = None
+KNOWN_WEIGHTS_SHA256 = "c50f80eb3e4aa6465610bc8e8de334292f54cfa0d69e5b981d1f4e4488cc7d63"
 
 # 创建应用，供 Uvicorn 启动。
-app = FastAPI(title="Shelf Agent Tools", version="0.4.0")
+app = FastAPI(title="Shelf Agent Tools", version="0.5.0")
 
 # 测试数据，不代表真实门店库存。
 SHELVES = {
@@ -289,20 +296,130 @@ class ImageURLResult(DetectionResult):
     preview_path: str | None = None
 
 
+def _record_latest_inspection(result: dict, preview_path: str | None, source: str, inference_ms: int):
+    snapshot = {
+        "source": source,
+        "inspected_at": result["inspected_at"],
+        "filename": result.get("filename"),
+        "width": result["width"],
+        "height": result["height"],
+        "format": result["format"],
+        "model_id": result["model_id"],
+        "device": result["device"],
+        "weights_sha256": result["weights_sha256"],
+        "confidence_threshold": result["confidence_threshold"],
+        "counts": result["counts"],
+        "total_visible": result["total_visible"],
+        "detections": result["detections"],
+        "preview_path": preview_path,
+        "inference_ms": inference_ms,
+    }
+    global LATEST_INSPECTION
+    with INSPECTION_STATE_LOCK:
+        LATEST_INSPECTION = snapshot
+
+
 @app.post('/images/detect-url', response_model=ImageURLResult, response_model_exclude_unset=True,
           summary='通过AgentArts临时图片地址检测饮料',
           description='接收JSON图片地址，在允许的OBS域名下载JPG/PNG后检测。图片最多5MB、1600万像素，不保存图片和授权地址。')
 async def detect_image_url(body: ImageURLRequest):
     content, filename = await run_in_threadpool(download_image, body.image_url)
     metadata = await run_in_threadpool(validate_image_content, content, filename)
+    t0 = time.monotonic()
     result = await run_detection(content, metadata, body.confidence)
+    inference_ms = round((time.monotonic() - t0) * 1000)
     inspected_at = datetime.now(INSPECTION_TIMEZONE)
     result["inspected_at"] = inspected_at.isoformat(timespec="seconds")
+    preview_path = await run_in_threadpool(
+        create_preview, content, result["detections"], PILLOW_OPEN, inspected_at
+    )
     if body.include_preview:
-        result["preview_path"] = await run_in_threadpool(
-            create_preview, content, result["detections"], PILLOW_OPEN, inspected_at
-        )
+        result["preview_path"] = preview_path
+    _record_latest_inspection(result, preview_path, "agentarts_workflow", inference_ms)
     return result
+
+
+@app.post("/api/dashboard/detect", summary="可视化工作台上传图片实时检测并生成标注预览")
+async def dashboard_detect_image(
+    file: UploadFile,
+    confidence: float = Query(default=0.25, ge=0.05, le=0.95),
+):
+    content, metadata = await read_checked_image(file)
+    t0 = time.monotonic()
+    result = await run_detection(content, metadata, confidence)
+    inference_ms = round((time.monotonic() - t0) * 1000)
+    inspected_at = datetime.now(INSPECTION_TIMEZONE)
+    result["inspected_at"] = inspected_at.isoformat(timespec="seconds")
+    preview_path = await run_in_threadpool(
+        create_preview, content, result["detections"], PILLOW_OPEN, inspected_at
+    )
+    result["preview_path"] = preview_path
+    result["inference_ms"] = inference_ms
+    _record_latest_inspection(result, preview_path, "web_workbench", inference_ms)
+    return result
+
+
+@app.get("/api/dashboard/overview", summary="可视化工作台只读实时总览（不含任何鉴权密钥）")
+def dashboard_overview():
+    now = datetime.now(INSPECTION_TIMEZONE)
+    ledger = list_tasks(restock_db_path(), None, 100, 0)
+    tasks = ledger["tasks"]
+    pending_tasks = [t for t in tasks if t.get("status") == "pending"]
+    completed_tasks = [t for t in tasks if t.get("status") == "completed"]
+    by_product = {
+        sku: {"pending": 0, "completed": 0, "planned_units": 0, "completed_units": 0}
+        for sku in ("coca-cola", "fanta", "sprite")
+    }
+    for t in tasks:
+        sku = t.get("product", "")
+        if sku in by_product:
+            qty = int(t.get("restock_quantity") or 0)
+            by_product[sku]["planned_units"] += qty
+            if t.get("status") == "completed":
+                by_product[sku]["completed"] += 1
+                by_product[sku]["completed_units"] += int(t.get("completed_quantity") or qty)
+            else:
+                by_product[sku]["pending"] += 1
+
+    with INSPECTION_STATE_LOCK:
+        latest = dict(LATEST_INSPECTION) if LATEST_INSPECTION else None
+    if latest and latest.get("preview_path"):
+        key = latest["preview_path"].rsplit("/", 1)[-1].removesuffix(".jpg")
+        if read_preview(key) is None:
+            latest["preview_expired"] = True
+        else:
+            latest["preview_expired"] = False
+
+    return {
+        "server_time": now.isoformat(timespec="seconds"),
+        "started_at": STARTED_AT.isoformat(timespec="seconds"),
+        "uptime_seconds": max(0, int((now - STARTED_AT).total_seconds())),
+        "service": {
+            "name": app.title,
+            "version": app.version,
+            "model_id": MODEL_PATH.stem,
+            "weights_present": MODEL_PATH.is_file(),
+            "model_loaded": detector._model is not None,
+            "device": ("cuda:0" if detector._device == 0 else "cpu") if detector._device is not None else "cpu",
+            "weights_sha256": detector._sha256 or KNOWN_WEIGHTS_SHA256,
+        },
+        "shelf": {
+            "shelf_id": 1,
+            "name": SHELVES[1]["name"],
+            "targets": DEMO_VISIBLE_COUNT_TARGETS[1],
+            "count_meaning": SHELVES[1]["count_meaning"],
+        },
+        "task_stats": {
+            "total": ledger["total"],
+            "pending": len(pending_tasks),
+            "completed": len(completed_tasks),
+            "planned_units": sum(int(t.get("restock_quantity") or 0) for t in tasks),
+            "completed_units": sum(int(t.get("completed_quantity") or 0) for t in completed_tasks),
+            "by_product": by_product,
+        },
+        "tasks": tasks,
+        "latest_inspection": latest,
+    }
 
 
 @app.get("/images/previews/{key}.jpg", response_class=Response)
@@ -311,4 +428,14 @@ def get_detection_preview(key: str):
     if content is None:
         raise HTTPException(status_code=404, detail="标注图已失效，请重新检测。")
     return Response(content, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+
+
+@app.get("/", include_in_schema=False)
+def root_redirect():
+    return RedirectResponse(url="/dashboard/", status_code=302)
+
+
+FRONTEND_DIR = Path(__file__).resolve().parents[1] / "frontend"
+if FRONTEND_DIR.is_dir():
+    app.mount("/dashboard", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="dashboard")
 
