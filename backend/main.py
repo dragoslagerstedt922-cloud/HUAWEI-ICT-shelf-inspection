@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from secrets import compare_digest
 from typing import Literal
-from fastapi import Depends, FastAPI, HTTPException, UploadFile, Query
+from fastapi import Depends, FastAPI, HTTPException, UploadFile, Query, Path as PathParameter
 from fastapi.security import APIKeyHeader
 from io import BytesIO
 from PIL import Image, UnidentifiedImageError
@@ -21,17 +21,19 @@ try:
     from .image_fetch import download_image
     from .preview import create_preview, read_preview
     from .restock import NoRestockNeeded, RequestIDConflict, RestockConfirmation, save_task
+    from .restock import RestockCompletion, TaskNotFound, CompletionConflict, get_task, list_tasks, complete_task
 except ImportError:
     from detector import detector, DetectorUnavailable, InvalidImage
     from image_fetch import download_image
     from preview import create_preview, read_preview
     from restock import NoRestockNeeded, RequestIDConflict, RestockConfirmation, save_task
+    from restock import RestockCompletion, TaskNotFound, CompletionConflict, get_task, list_tasks, complete_task
 
 logger = logging.getLogger(__name__)
 INSPECTION_TIMEZONE = timezone(timedelta(hours=8))
 
 # 创建应用，供 Uvicorn 启动。
-app = FastAPI(title="Shelf Agent Tools", version="0.3.0")
+app = FastAPI(title="Shelf Agent Tools", version="0.4.0")
 
 # 测试数据，不代表真实门店库存。
 SHELVES = {
@@ -54,19 +56,27 @@ DEMO_VISIBLE_COUNT_TARGETS = {
 RESTOCK_API_KEY = APIKeyHeader(name="X-Restock-Key", auto_error=False)
 
 
-@app.post("/restock/tasks", status_code=201, summary="人工确认后创建演示补货任务")
-def create_restock_task(confirmation: RestockConfirmation, key: str | None = Depends(RESTOCK_API_KEY)):
+def require_restock_key(key: str | None = Depends(RESTOCK_API_KEY)):
     expected_key = os.environ.get("SHELF_RESTOCK_API_KEY")
     if not expected_key:
         raise HTTPException(status_code=503, detail="补货任务接口尚未配置访问密钥。")
     if not key or not compare_digest(key.encode(), expected_key.encode()):
         raise HTTPException(status_code=401, detail="补货任务接口鉴权失败。")
+    return key
+
+
+def restock_db_path():
+    return Path(os.environ.get("SHELF_RESTOCK_DB") or Path(__file__).resolve().parent / "data" / "restock.sqlite3")
+
+
+@app.post("/restock/tasks", status_code=201, summary="人工确认后创建演示补货任务")
+def create_restock_task(confirmation: RestockConfirmation, key: str | None = Depends(require_restock_key)):
     if not confirmation.confirmed:
         raise HTTPException(status_code=400, detail="请先人工核对货架和后仓数量，再确认提交。")
     target = DEMO_VISIBLE_COUNT_TARGETS.get(confirmation.shelf_id, {}).get(confirmation.product)
     if target is None:
         raise HTTPException(status_code=404, detail="该货架没有对应商品的演示陈列目标。")
-    db_path = Path(os.environ.get("SHELF_RESTOCK_DB") or Path(__file__).resolve().parent / "data" / "restock.sqlite3")
+    db_path = restock_db_path()
     try:
         task, created = save_task(db_path, confirmation, target)
     except RequestIDConflict:
@@ -86,7 +96,7 @@ def create_restock_task_from_query(
     counted_on_shelf: str = Query(min_length=1, max_length=12, pattern=r"^(0|[1-9][0-9]*)$"),
     available_in_backroom: str = Query(min_length=1, max_length=12, pattern=r"^(0|[1-9][0-9]*)$"),
     confirmed: Literal["true", "false", "True", "False"] = Query(),
-    key: str | None = Depends(RESTOCK_API_KEY),
+    key: str | None = Depends(require_restock_key),
 ):
     confirmation = RestockConfirmation(
         request_id=request_id, shelf_id=int(shelf_id), product=product,
@@ -94,6 +104,54 @@ def create_restock_task_from_query(
         available_in_backroom=int(available_in_backroom), confirmed=confirmed.lower() == "true",
     )
     return create_restock_task(confirmation, key)
+
+
+@app.get("/restock/tasks", summary="查询演示补货任务列表")
+def read_restock_tasks(status: Literal["pending", "completed"] | None = None,
+                       limit: int = Query(default=20, ge=1, le=100),
+                       offset: int = Query(default=0, ge=0),
+                       key: str = Depends(require_restock_key)):
+    return list_tasks(restock_db_path(), status, limit, offset)
+
+
+@app.get("/restock/tasks/{task_id}", summary="按任务编号查询演示补货任务")
+def read_restock_task(task_id: str = PathParameter(pattern=r"^[0-9a-f]{32}$"),
+                      key: str = Depends(require_restock_key)):
+    try:
+        return get_task(restock_db_path(), task_id)
+    except TaskNotFound:
+        raise HTTPException(status_code=404, detail="找不到这个补货任务。") from None
+
+
+def register_completion(task_id, completion):
+    if not completion.confirmed:
+        raise HTTPException(status_code=400, detail="请店员明确确认已实际完成该任务的补货，再登记完成。")
+    try:
+        return complete_task(restock_db_path(), task_id, completion)
+    except TaskNotFound:
+        raise HTTPException(status_code=404, detail="找不到这个补货任务。") from None
+    except CompletionConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+
+
+@app.post("/restock/tasks/{task_id}/complete", summary="人工确认后登记演示任务全量完成",
+          description="仅记录店员声明的全量完成，不核实实物、不扣减库存、不自动复检。")
+def finish_restock_task(completion: RestockCompletion,
+                        task_id: str = PathParameter(pattern=r"^[0-9a-f]{32}$"),
+                        key: str = Depends(require_restock_key)):
+    return register_completion(task_id, completion)
+
+
+@app.post("/restock/tasks/{task_id}/complete/query", summary="通过查询参数人工登记任务全量完成")
+def finish_restock_task_from_query(
+    task_id: str = PathParameter(pattern=r"^[0-9a-f]{32}$"),
+    confirmed: Literal["true", "false", "True", "False"] = Query(),
+    completed_quantity: str = Query(min_length=1, max_length=12, pattern=r"^[1-9][0-9]*$"),
+    note: str = Query(default="", max_length=500),
+    key: str = Depends(require_restock_key),
+):
+    return register_completion(task_id, RestockCompletion(
+        confirmed=confirmed.lower() == "true", completed_quantity=int(completed_quantity), note=note))
 
 
 # 浏览器访问 GET /health 时，FastAPI 调用这个函数。

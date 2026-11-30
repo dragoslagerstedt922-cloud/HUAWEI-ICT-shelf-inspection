@@ -1,0 +1,40 @@
+任务查询与人工完成登记接入说明
+更新日期：2026-11-30
+
+一、已实现的后端能力
+GET /restock/tasks?status=pending&limit=20&offset=0
+GET /restock/tasks/{task_id}
+POST /restock/tasks/{task_id}/complete
+POST /restock/tasks/{task_id}/complete/query
+全部使用Header鉴权X-Restock-Key，与原补货创建接口使用同一服务器密钥。密钥不得放在URL、知识库或对话中。
+
+任务编号为32位小写十六进制字符串。列表支持pending或completed筛选，limit为1至100，offset不小于0。不带status返回两种状态；列表查询只返回当前页，total表示筛选总数。
+
+二、先接入任务查询工作流
+创建任务型工作流“补货任务查询”。描述：根据用户提供的补货任务编号查询真实登记记录，返回计划数量、待执行或人工登记完成状态，不执行补货或扣减库存。
+开始节点：task_id，String，必填。平台若有默认query字段可保留。
+HTTP节点：GET，基础地址https://123.57.65.127。
+动态路径必须插入开始节点task_id变量，最终形式为 /restock/tasks/实际任务编号；不能把花括号字面文本当成任务编号。
+鉴权：API Key，Header，名称X-Restock-Key，值使用当前服务器有效密钥。
+请求体：none。不要把task_id放在JSON体中。
+整理节点输入body引用该HTTP的body，code引用该HTTP的status_code。
+整理节点完整代码见“任务查询结果整理代码.py”，输出message为String。
+结束节点引用整理节点message。结构为：开始→HTTP查询→整理结果→结束。
+测试成功、提交版本后才关联主智能体。
+
+三、完成登记工作流（查询接入后再配置）
+开始参数：task_id String、completed_quantity Integer、confirmed Boolean。
+先查询任务，向店员核对编号、商品和计划补货数量。只有店员明确声明实物已补齐并同意登记，confirmed才为true。
+调用POST /restock/tasks/{task_id}/complete/query。
+请求参数Query：completed_quantity引用开始的完成数量，confirmed引用开始的确认值。note可暂不配置。
+请求体none；密钥仍在Header中。兼容true/false和True/False。
+后端仅支持全量完成：completed_quantity必须与原任务restock_quantity一致。少于或超过均409，不得自动替店员改数量。重复相同登记200，保留原完成时间；完成后不允许通过重试修改备注。
+未确认返回400；任务不存在404；无密钥或密钥错误401；格式错误422。
+完成接口输出可使用同一“任务查询结果整理代码.py”。
+
+四、能力边界
+完成状态只表示保存了店员的人工完成声明，没有系统实物验证。inventory_deducted=false；reinspection_status=not_performed。系统没有采购、调拨或库存账本，未扣减后仓库存。图片复检需要单独运行巡检工作流，目前未把复检结论自动关联到任务。
+只有关联了对应工作流且本次真实调用成功，主智能体才能宣称查询或完成登记已执行。仅后端上线不代表助手已具备调用能力。
+
+五、知识库更新
+现有知识库写明“无任务查询/完成登记”，是之前版本的真实边界。对应工作流完成接入和联调后，必须更新相关知识文件并重新索引；接入前不得提前宣称助手已经支持。
