@@ -36,7 +36,11 @@ def call(path, method='GET', auth=True):
         with urllib.request.urlopen(request, timeout=15) as response:
             return response.status, json.load(response)
     except urllib.error.HTTPError as error:
-        return error.code, json.load(error)
+        try:
+            body = json.load(error)
+        except (ValueError, UnicodeDecodeError):
+            body = {}
+        return error.code, body
 
 
 try:
